@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Луна — фазы, затмения, суперлуния</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1a1f3a 0%, #060814 70%);
+    color: #e8eaf6;
+    min-height: 100vh;
+    padding: 20px;
+    text-align: center;
+  }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; letter-spacing: 1px; }
+  .sub { color: #8892b0; font-size: .8rem; margin-bottom: 18px; }
+  .moon-wrap {
+    width: 220px; height: 220px; margin: 0 auto 18px;
+    border-radius: 50%;
+    position: relative;
+    box-shadow: 0 0 60px rgba(200, 210, 255, .25);
+    overflow: hidden;
+    background: #0a0c18;
+  }
+  .moon {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f4f1e8 0%, #cfcabb 55%, #8d8878 100%);
+  }
+  .shadow {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    background: #060814;
+    transition: transform .4s;
+  }
+  .info {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; max-width: 420px; margin: 0 auto 16px;
+  }
+  .card {
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 12px; padding: 10px;
+  }
+  .card .label { font-size: .68rem; color: #8892b0; text-transform: uppercase; }
+  .card .value { font-size: 1.05rem; margin-top: 4px; font-weight: 600; }
+  input[type=date], input[type=range] {
+    width: 100%; margin-top: 6px;
+    background: #12162a; color: #e8eaf6;
+    border: 1px solid #2a3050; border-radius: 8px;
+    padding: 6px; font-size: .9rem;
+  }
+  button {
+    background: linear-gradient(135deg, #4a5fc1, #6b4ac1);
+    color: #fff; border: none; border-radius: 10px;
+    padding: 10px 18px; font-size: .9rem; cursor: pointer;
+    margin: 4px;
+  }
+  button:active { transform: scale(.97); }
+  .section-title {
+    margin: 22px 0 8px; font-size: .85rem;
+    color: #8892b0; text-transform: uppercase; letter-spacing: 1.5px;
+  }
+  .list {
+    max-width: 420px; margin: 0 auto;
+    text-align: left;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .event {
+    background: rgba(255,255,255,.04);
+    border-left: 3px solid #4a5fc1;
+    border-radius: 8px; padding: 8px 10px;
+    font-size: .82rem;
+    display: flex; justify-content: space-between; gap: 8px;
+  }
+  .event.eclipse-lunar { border-left-color: #d9534f; }
+  .event.eclipse-solar { border-left-color: #f0ad4e; }
+  .event.supermoon { border-left-color: #5bc0de; }
+  .event .date { color: #8892b0; font-size: .75rem; }
+  .badge {
+    display: inline-block; padding: 2px 8px;
+    border-radius: 20px; font-size: .68rem;
+    background: rgba(255,255,255,.08);
+  }
+  .red-moon .moon {
+    background: radial-gradient(circle at 35% 35%, #d98b8b 0%, #a84a4a 55%, #6b2a2a 100%);
+  }
+  footer { margin-top: 24px; color: #4a5070; font-size: .7rem; }
+</style>
+</head>
+<body>
+
+<h1>🌙 ЛУНА</h1>
+<div class="sub">Фазы · Затмения · Суперлуния</div>
+
+<div class="moon-wrap" id="moonWrap">
+  <div class="moon"></div>
+  <div class="shadow" id="shadow"></div>
+</div>
+
+<div class="info">
+  <div class="card">
+    <div class="label">Дата</div>
+    <input type="date" id="dateInput">
+  </div>
+  <div class="card">
+    <div class="label">Фаза</div>
+    <div class="value" id="phaseName">—</div>
+  </div>
+  <div class="card">
+    <div class="label">Возраст</div>
+    <div class="value" id="ageVal">—</div>
+  </div>
+  <div class="card">
+    <div class="label">Освещённость</div>
+    <div class="value" id="illumVal">—</div>
+  </div>
+</div>
+
+<div style="max-width:420px;margin:0 auto;">
+  <input type="range" id="yearRange" min="-2000" max="3000" value="2026" step="1">
+  <div style="display:flex;justify-content:space-between;font-size:.7rem;color:#8892b0;">
+    <span>−2000 г.</span><span id="yearLabel">2026</span><span>+3000 г.</span>
+  </div>
+</div>
+
+<button onclick="showEvents()">Найти события на 10 лет вперёд</button>
+<button onclick="setToday()">Сегодня</button>
+
+<div class="section-title">Ближайшие события</div>
+<div class="list" id="eventList"><div class="event">Нажми «Найти события»</div></div>
+
+<footer>Расчёт по формулам Meeus · точность приближённая<br>для крайних дат (±тысячи лет)</footer>
+
+<script>
+// ---------- АСТРОНОМИЧЕСКИЕ КОНСТАНТЫ ----------
+const SYNODIC   = 29.530588853;   // синодический месяц (фазы)
+const ANOMALISTIC = 27.55454988;  // аномалистический месяц (перигей)
+const DRACONIC  = 27.212220817;   // драконический месяц (узлы орбиты)
+const SAROS     = 18.03029 * 365.2422; // ~6585.32 дней
+
+// Базовая точка: новолуние 2000-01-06 18:14 UTC
+const NEW_MOON_EPOCH = Date.UTC(2000, 0, 6, 18, 14);
+
+// ---------- ФАЗА ЛУНЫ ----------
+function moonAge(ms) {
+  const days = (ms - NEW_MOON_EPOCH) / 86400000;
+  let age = days % SYNODIC;
+  if (age < 0) age += SYNODIC;
+  return age;
+}
+
+function phaseName(age) {
+  if (age < 1.0 || age > SYNODIC - 1.0) return "Новолуние";
+  if (age < 6.4) return "Растущий серп";
+  if (age < 8.4) return "Первая четверть";
+  if (age < 13.8) return "Растущая Луна";
+  if (age < 15.8) return "Полнолуние";
+  if (age < 21.2) return "Убывающая Луна";
+  if (age < 23.2) return "Последняя четверть";
+  return "Убывающий серп";
+}
+
+function illumination(age) {
+  return (1 - Math.cos(2 * Math.PI * age / SYNODIC)) / 2 * 100;
+}
+
+// ---------- РАССТОЯНИЕ ДО ПЕРИГЕЯ (суперлуние) ----------
+// Упрощённо: аномалистический месяц, база — перигей 2000-01-22
+const PERIGEE_EPOCH = Date.UTC(2000, 0, 22, 0, 0);
+function perigeePhase(ms) {
+  const days = (ms - PERIGEE_EPOCH) / 86400000;
+  let p = days % ANOMALISTIC;
+  if (p < 0) p += ANOMALISTIC;
+  return p; // 0 = перигей, ~13.8 = апогей
+}
+
+// ---------- УЗЛЫ ОРБИТЫ (затмения) ----------
+// Драконический месяц; база — восходящий узел 2000-01-01
+const NODE_EPOCH = Date.UTC(2000, 0, 1, 0, 0);
+function nodePhase(ms) {
+  const days = (ms - NODE_EPOCH) / 86400000;
+  let n = days % DRACONIC;
+  if (n < 0) n += DRACONIC;
+  return n;
+}
+
+// Затмение возможно, если фаза Луны близка к новолунию/полнолунию
+// И узел орбиты близок к 0 или половине драконического месяца
+function eclipsePossible(ms) {
+  const age = moonAge(ms);
+  const n = nodePhase(ms);
+  const nearNode = Math.min(n, DRACONIC - n, Math.abs(n - DRACONIC/2));
+  const nearPhase = Math.min(age, Math.abs(age - SYNODIC/2), SYNODIC - age);
+  // окно: ±~1.5 дня от сизигии и ±~1.5 дня от узла
+  return nearPhase < 1.8 && nearNode < 1.8;
+}
+
+function isSupermoon(ms) {
+  const age = moonAge(ms);
+  const p = perigeePhase(ms);
+  // полнолуние ±0.8 дня и перигей ±1.5 дня
+  return Math.abs(age - SYNODIC/2) < 0.8 && Math.min(p, ANOMALISTIC - p) < 1.5;
+}
+
+// ---------- ОТРИСОВКА ЛУНЫ ----------
+function drawMoon(age, isRed) {
+  const wrap = document.getElementById('moonWrap');
+  wrap.classList.toggle('red-moon', !!isRed);
+  const shadow = document.getElementById('shadow');
+  // Фаза 0..29.53 → угол тени
+  const phase = age / SYNODIC; // 0 новолуние, 0.5 полнолуние
+  // Сдвиг тени: при новолунии тень закрывает всё, при полнолунии — уходит
+  const offset = Math.cos(2 * Math.PI * phase) * 100; // -100..100
+  // Простая визуализация: тень сдвигается вбок
+  shadow.style.transform = `translateX(${offset}%)`;
+  shadow.style.opacity = phase < 0.5 ? 1 : 0.9;
+}
+
+// ---------- ОБНОВЛЕНИЕ UI ----------
+function update(dateMs) {
+  const age = moonAge(dateMs);
+  document.getElementById('phaseName').textContent = phaseName(age);
+  document.getElementById('ageVal').textContent = age.toFixed(1) + ' дн';
+  document.getElementById('illumVal').textContent = illumination(age).toFixed(0) + '%';
+  const red = eclipsePossible(dateMs) && Math.abs(age - SYNODIC/2) < 1.0;
+  drawMoon(age, red);
+}
+
+function setToday() {
+  const now = new Date();
+  document.getElementById('dateInput').value = now.toISOString().slice(0,10);
+  update(now.getTime());
+}
+
+document.getElementById('dateInput').addEventListener('change', e => {
+  const d = new Date(e.target.value + 'T12:00:00Z');
+  update(d.getTime());
+});
+
+document.getElementById('yearRange').addEventListener('input', e => {
+  const y = parseInt(e.target.value);
+  document.getElementById('yearLabel').textContent = y;
+  const d = new Date(Date.UTC(y, 0, 1, 12));
+  document.getElementById('dateInput').value = d.toISOString().slice(0,10);
+  update(d.getTime());
+});
+
+// ---------- ПОИСК СОБЫТИЙ НА 10 ЛЕТ ----------
+function showEvents() {
+  const list = document.getElementById('eventList');
+  list.innerHTML = '';
+  const start = Date.now();
+  const end = start + 10 * 365.25 * 86400000;
+  const events = [];
+
+  // Шаг 0.5 дня — достаточно для затмений
+  for (let ms = start; ms < end; ms += 0.5 * 86400000) {
+    const age = moonAge(ms);
+    const p = perigeePhase(ms);
+    const n = nodePhase(ms);
+    const nearNode = Math.min(n, DRACONIC - n, Math.abs(n - DRACONIC/2));
+
+    // Полнолуние
+    if (Math.abs(age - SYNODIC/2) < 0.25) {
+      if (nearNode < 1.8) {
+        events.push({ ms, type: 'lunar', text: '🌑 Лунное затмение (красная Луна)' });
+      } else if (Math.min(p, ANOMALISTIC - p) < 1.5) {
+        events.push({ ms, type: 'supermoon', text: '🌕 Суперлуние' });
+      }
+    }
+    // Новолуние → солнечное затмение
+    if (age < 0.25 || age > SYNODIC - 0.25) {
+      if (nearNode < 1.8) {
+        events.push({ ms, type: 'solar', text: '☀️ Солнечное затмение' });
+      }
+    }
+  }
+
+  // Убираем дубли (события в пределах 3 дней)
+  const filtered = [];
+  for (const ev of events) {
+    const last = filtered[filtered.length - 1];
+    if (!last || ev.ms - last.ms > 3 * 86400000) filtered.push(ev);
+  }
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="event">Событий не найдено</div>';
+    return;
+  }
+
+  for (const ev of filtered.slice(0, 30)) {
+    const d = new Date(ev.ms);
+    const el = document.createElement('div');
+    el.className = 'event eclipse-' + ev.type;
+    el.innerHTML = `<span>${ev.text}</span>
+      <span class="date">${d.toLocaleDateString('ru-RU', {year:'numeric',month:'short',day:'numeric'})}</span>`;
+    list.appendChild(el);
+  }
+}
+
+// Старт
+setToday();
+</script>
+</body>
+</html>
